@@ -118,11 +118,50 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
           TRIVY_PLATFORM: linux/amd64
+          TRIVY_IGNOREFILE: /dev/null
         with:
           scan-type: image
           image-ref: ${{ steps.image.outputs.ref }}
-          format: table
+          format: json
+          output: trivy-deployment.json
           vuln-type: os,library
           severity: CRITICAL,HIGH
           ignore-unfixed: false
-          exit-code: '1'
+          exit-code: '0'
+
+      - name: Apply the image profile security policy
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+        run: |
+          if [[ "$IMAGE_REF" == ghcr.io/brunova-engineering/brunova-openwa@sha256:* ]]; then
+            digest="${IMAGE_REF##*@}"
+            jq --arg product "pkg:oci/brunova/openwa@$digest" \
+              '(.statements[].products[]["@id"]) = $product' \
+              docs/security/openvex.json > openvex-deployment.json
+            OPENWA_VEX_PRODUCT_DIGEST="$digest" \
+              node scripts/check-image-vex.mjs trivy-deployment.json openvex-deployment.json image-gate-result.json
+          else
+            count="$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length' trivy-deployment.json)"
+            if [ "$count" -ne 0 ]; then
+              echo "Upstream full-profile image has $count HIGH/CRITICAL findings; no minimal-runtime VEX applies." >&2
+              exit 1
+            fi
+          fi
+
+      - name: Verify the pinned image browser and non-root runtime
+        env:
+          OPENWA_SMOKE_MINIMAL: ${{ startsWith(steps.image.outputs.ref, 'ghcr.io/brunova-engineering/brunova-openwa@sha256:') }}
+          OPENWA_SMOKE_IMAGE: ${{ steps.image.outputs.ref }}
+        run: ./scripts/smoke-test-non-root.sh
+
+      - name: Preserve complete image security evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: deployment-image-security-${{ github.run_id }}
+          path: |
+            trivy-deployment.json
+            openvex-deployment.json
+            image-gate-result.json
+          if-no-files-found: ignore
+          retention-days: 14

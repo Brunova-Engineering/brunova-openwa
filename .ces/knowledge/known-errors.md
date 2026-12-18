@@ -6,6 +6,12 @@ A dashboard credential file and a production environment file are separate local
 
 Use the cited tests and current source contract to reproduce a reported failure. Record the observed symptom, exact boundary, confirmed cause, correction and target verification when a new incident is established.
 
+## Dependency and image security (2026-12-18)
+
+Old lockfiles and an obsolete upstream image pin caused three GitHub security checks to fail. Refresh compatible root/dashboard dependencies, preserve WhatsApp engine pins, and derive Chrome from the locked Puppeteer revision. Resolve the deployment template's immutable image in CI instead of duplicating its digest in a workflow. The project-owned minimal runtime uses the existing digest-bound OpenVEX policy, reports unpatched Debian HIGH residuals, and rejects all fixable HIGH/CRITICAL plus unresolved application HIGH findings. Keep the complete scan artifact and run the exact-image non-root/browser and Compose tests. See [maintenance evidence](../../docs/security/2026-12-18-openwa-maintenance.md).
+
+Updated dependency types also made several double type assertions redundant; remove the casts and unused imports, then run lint and full-program typechecking.
+
 ## Source evidence
 
 - [README.md](../../README.md)
