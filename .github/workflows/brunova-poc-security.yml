@@ -2,6 +2,12 @@ name: Brunova PoC image security
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_candidate:
+        description: Publish this gated build as a private GHCR maintenance candidate
+        required: false
+        default: false
+        type: boolean
   push:
     branches: [main]
     paths:
@@ -63,7 +69,30 @@ jobs:
           jq --arg product "pkg:oci/brunova/openwa@$image_id" \
             '(.statements[].products[]["@id"]) = $product' \
             docs/security/openvex.json > openvex-ci.json
-          node scripts/check-image-vex.mjs trivy-ci.json openvex-ci.json trivy-ci-after-vex.json
+          if node scripts/check-image-vex.mjs trivy-ci.json openvex-ci.json image-gate-result.json > image-gate.log 2>&1; then
+            cat image-gate.log
+          else
+            gate_status=$?
+            cat image-gate.log
+            jq -n --arg imageId "$image_id" --arg error "$(cat image-gate.log)" \
+              --argjson exitCode "$gate_status" \
+              '{decision:"FAIL",imageId:$imageId,exitCode:$exitCode,error:$error}' \
+              > image-gate-result.json
+            exit "$gate_status"
+          fi
+
+      - name: Upload image scan and gate evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: brunova-image-security-${{ github.run_id }}
+          path: |
+            trivy-ci.json
+            openvex-ci.json
+            image-gate-result.json
+            image-gate.log
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Verify non-root runtime contract
         env:
@@ -72,7 +101,9 @@ jobs:
 
   publish-authorized-candidate:
     name: Publish and rescan immutable GHCR candidate
-    if: github.event_name == 'push'
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_candidate == true && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main')
     needs: [amd64-minimal-runtime]
     runs-on: ubuntu-latest
     permissions:
