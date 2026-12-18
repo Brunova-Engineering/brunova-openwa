@@ -225,14 +225,16 @@ RUN npm ci --omit=dev --ignore-scripts \
 RUN if [ "$OPENWA_MINIMAL_RUNTIME" != true ]; then npm install -g npm@12.0.2; fi \
     && npm cache clean --force
 
-# amd64: download Chrome for Testing via Puppeteer and symlink it.
+# amd64: download the exact Chrome revision declared by the lockfile-pinned Puppeteer driver.
+# Resolving it from the installed driver keeps browser security updates and protocol compatibility together.
 # arm64: use Debian's chromium installed above (CfT has no linux-arm64 build).
 # test -n guards against a future path mismatch failing loudly instead of shipping a broken image.
 RUN if [ "$TARGETARCH" = arm64 ]; then \
         ln -s /usr/bin/chromium /usr/local/bin/puppeteer-chrome; \
     else \
         mkdir -p /opt/puppeteer && \
-        PUPPETEER_CACHE_DIR=/opt/puppeteer ./node_modules/.bin/puppeteer browsers install 'chrome@146.0.7680.31' && \
+        chrome_version=$(node --input-type=module -e 'import { PUPPETEER_REVISIONS } from "puppeteer"; process.stdout.write(PUPPETEER_REVISIONS.chrome)') && \
+        PUPPETEER_CACHE_DIR=/opt/puppeteer ./node_modules/.bin/puppeteer browsers install "chrome@$chrome_version" && \
         chown -R openwa:openwa /opt/puppeteer && \
         chrome_path=$(find /opt/puppeteer/chrome/linux*/chrome-linux64/chrome | head -n 1) && \
         test -n "$chrome_path" && \

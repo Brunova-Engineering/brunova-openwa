@@ -1,5 +1,5 @@
 #!/bin/sh
-# Smoke test: verify the built image runs its process as the openwa user (not root).
+# Smoke test: verify the unprivileged process and an offline browser in a read-only container.
 # Usage: ./scripts/smoke-test-non-root.sh
 # Requires Docker to be running locally.
 set -e
@@ -57,6 +57,32 @@ if echo "$PID1" | grep -q "dumb-init"; then
 else
   echo "WARN: PID 1 is '$PID1' (expected dumb-init) — check entrypoint chain"
 fi
+
+echo ""
+echo "==> Verifying the browser with the installed Puppeteer driver..."
+docker run --rm --interactive --network none --read-only \
+  --tmpfs /tmp:rw,nosuid,nodev,size=256m \
+  --tmpfs /app/data:rw,nosuid,nodev,size=64m \
+  --shm-size=256m "$IMAGE_TAG" node --input-type=module <<'JAVASCRIPT'
+import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer';
+
+assert.notEqual(process.getuid(), 0);
+const browser = await puppeteer.launch({
+  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH,
+  headless: true,
+  args: ['--no-sandbox', '--disable-dev-shm-usage'],
+});
+try {
+  const page = await browser.newPage();
+  await page.setContent('<title>OpenWA browser smoke</title><main>ready</main>');
+  assert.equal(await page.title(), 'OpenWA browser smoke');
+  assert.equal(await page.$eval('main', (element) => element.textContent), 'ready');
+  console.log(`PASS: ${await browser.version()} runs offline as an unprivileged user`);
+} finally {
+  await browser.close();
+}
+JAVASCRIPT
 
 cleanup
 echo ""

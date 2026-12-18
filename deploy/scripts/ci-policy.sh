@@ -56,8 +56,7 @@ if printf '%s\n' "$tracked_sizes" | awk '$1 > 5242880 {found=1} END{exit found ?
 fi
 unset tracked_sizes
 
-image_ref="$(sed -n 's/^OPENWA_IMAGE=//p' deploy/env.production.example)"
-printf '%s' "$image_ref" | rg -q '^docker\.io/rmyndharis/openwa@sha256:[0-9a-f]{64}$' || { echo 'ERROR: image is not pinned to the official immutable digest' >&2; exit 1; }
+deploy/scripts/resolve-image.sh deploy/env.production.example >/dev/null
 if rg -q '0\.0\.0\.0:|/var/run/docker\.sock|DOCKER_HOST|docker-proxy' deploy/compose.production.yml; then
   echo 'ERROR: forbidden public binding or Docker daemon access in production Compose' >&2
   exit 1
