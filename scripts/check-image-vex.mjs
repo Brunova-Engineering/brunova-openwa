@@ -33,6 +33,16 @@ if (fixable.length) {
   throw new Error(`Fixable CRITICAL/HIGH findings remain: ${[...new Set(fixable.map((f) => f.VulnerabilityID))].join(', ')}`);
 }
 
+// The minimal-runtime policy permits Debian findings without a released fix. It never
+// extends that exception to application libraries, including newly disclosed unfixed ones.
+const applicationHigh = (scan.Results ?? [])
+  .filter((result) => result.Class !== 'os-pkgs')
+  .flatMap((result) => result.Vulnerabilities ?? [])
+  .filter((finding) => finding.Severity === 'HIGH');
+if (applicationHigh.length) {
+  throw new Error(`Unresolved application HIGH findings remain: ${[...new Set(applicationHigh.map((f) => f.VulnerabilityID))].join(', ')}`);
+}
+
 const criticalIds = [...new Set(gated.filter((f) => f.Severity === 'CRITICAL').map((f) => f.VulnerabilityID))].sort();
 const validJustifications = new Set([
   'component_not_present',
@@ -73,6 +83,10 @@ const result = {
   vex: {
     notAffectedCritical: criticalIds,
     unresolvedCritical: [],
+  },
+  residual: {
+    policy: 'Debian HIGH findings without a released fix remain reported; they are not marked not_affected.',
+    unfixedOsHigh: [...new Set(gated.filter((f) => f.Severity === 'HIGH').map((f) => f.VulnerabilityID))].sort(),
   },
   decision: 'PASS',
 };

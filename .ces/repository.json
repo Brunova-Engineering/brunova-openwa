@@ -1,0 +1,30 @@
+{
+  "bootstrap": "HEALTHY",
+  "enabled_at": 1797626503,
+  "id": "98d0ac21-a34e-4267-92a2-586262400fd4",
+  "ledger_schema": 1,
+  "schema": 1,
+  "trust": "GENERATED",
+  "evidence": [
+    "README.md",
+    "AGENTS.md",
+    "package.json",
+    "docker-compose.yml",
+    "Dockerfile",
+    "docs/03-system-architecture.md",
+    "docs/19-plugin-architecture.md",
+    "docs/31-session-lifecycle-design.md",
+    "docs/operations/2026-10-17-brunova-deployment.md",
+    "sdk/javascript/test/client.test.ts",
+    "sdk/javascript/test/helpers.ts",
+    "sdk/javascript/test/labels-channels-catalog.test.ts",
+    "sdk/javascript/test/messages.test.ts",
+    "sdk/javascript/test/resources.test.ts",
+    "sdk/javascript/test/sessions.test.ts",
+    ".github/workflows/brunova-export-gated-image.yml",
+    ".github/workflows/brunova-overlay.yml",
+    ".github/workflows/brunova-poc-security.yml"
+  ],
+  "reviewed_at": "2026-12-18",
+  "reviewed_commit": "6e414111869390b2276fb0201f1aa863474de394"
+}

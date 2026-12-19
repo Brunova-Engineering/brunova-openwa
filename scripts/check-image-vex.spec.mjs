@@ -39,3 +39,21 @@ test('rejects an unresolved critical finding', async () => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /under_investigation/);
 });
+
+test('rejects an unfixed application HIGH rather than treating it as a Debian exception', async () => {
+  const f = await fixture();
+  await writeFile(f.scan, JSON.stringify({ Metadata: { ImageID: digest }, Results: [{ Class: 'lang-pkgs', Vulnerabilities: [{ VulnerabilityID: 'CVE-APP-1', Severity: 'HIGH', FixedVersion: '' }] }] }));
+  const result = spawnSync(process.execPath, [script, f.scan, f.vex], { encoding: 'utf8' });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Unresolved application HIGH/);
+});
+
+test('keeps unfixable Debian HIGH findings visible as residual risk', async () => {
+  const f = await fixture();
+  await writeFile(f.scan, JSON.stringify({ Metadata: { ImageID: digest }, Results: [{ Class: 'os-pkgs', Vulnerabilities: [{ VulnerabilityID: 'CVE-OS-1', Severity: 'HIGH', FixedVersion: '' }] }] }));
+  const result = spawnSync(process.execPath, [script, f.scan, f.vex, f.output], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(await readFile(f.output));
+  assert.deepEqual(report.residual.unfixedOsHigh, ['CVE-OS-1']);
+  assert.equal(report.input.uniqueHigh, 1);
+});

@@ -12,7 +12,7 @@
 # The digest pins the multi-arch node:22-trixie-slim index, so every build starts from the same immutable
 # base; dependabot's docker ecosystem proposes the new digest when the tag moves. Update tag and
 # digest together.
-FROM --platform=$BUILDPLATFORM docker.io/node:22-trixie-slim@sha256:154ba2f4d6fec323d28e4f4bb86bba4677f1223391a1979cf521304e03a98dfa AS builder
+FROM --platform=$BUILDPLATFORM docker.io/node:22-trixie-slim@sha256:8aab0e10f343ab58893adc2250a47ec2bd1d3bf0d255e2d971a3045abbaea4e1 AS builder
 
 WORKDIR /app
 
@@ -56,7 +56,7 @@ RUN npm run build && npm run dashboard:ci -- --include=dev && npm run dashboard:
 
 # ===== Stage 2: Production =====
 # Same digest-pinned node:22-trixie-slim base as the builder stage.
-FROM docker.io/node:22-trixie-slim@sha256:154ba2f4d6fec323d28e4f4bb86bba4677f1223391a1979cf521304e03a98dfa AS production
+FROM docker.io/node:22-trixie-slim@sha256:8aab0e10f343ab58893adc2250a47ec2bd1d3bf0d255e2d971a3045abbaea4e1 AS production
 
 # Run the app with production defaults from the first boot: an unset NODE_ENV selects the
 # development branch of the CORS/Swagger/DTO-error-detail/default-secret hardening (main.ts
@@ -225,14 +225,16 @@ RUN npm ci --omit=dev --ignore-scripts \
 RUN if [ "$OPENWA_MINIMAL_RUNTIME" != true ]; then npm install -g npm@12.0.2; fi \
     && npm cache clean --force
 
-# amd64: download Chrome for Testing via Puppeteer and symlink it.
+# amd64: download the exact Chrome revision declared by the lockfile-pinned Puppeteer driver.
+# Resolving it from the installed driver keeps browser security updates and protocol compatibility together.
 # arm64: use Debian's chromium installed above (CfT has no linux-arm64 build).
 # test -n guards against a future path mismatch failing loudly instead of shipping a broken image.
 RUN if [ "$TARGETARCH" = arm64 ]; then \
         ln -s /usr/bin/chromium /usr/local/bin/puppeteer-chrome; \
     else \
         mkdir -p /opt/puppeteer && \
-        PUPPETEER_CACHE_DIR=/opt/puppeteer ./node_modules/.bin/puppeteer browsers install 'chrome@146.0.7680.31' && \
+        chrome_version=$(node --input-type=module -e 'import { PUPPETEER_REVISIONS } from "puppeteer"; process.stdout.write(PUPPETEER_REVISIONS.chrome)') && \
+        PUPPETEER_CACHE_DIR=/opt/puppeteer ./node_modules/.bin/puppeteer browsers install "chrome@$chrome_version" && \
         chown -R openwa:openwa /opt/puppeteer && \
         chrome_path=$(find /opt/puppeteer/chrome/linux*/chrome-linux64/chrome | head -n 1) && \
         test -n "$chrome_path" && \

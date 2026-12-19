@@ -1,5 +1,5 @@
 #!/bin/sh
-# Smoke test: verify the built image runs its process as the openwa user (not root).
+# Smoke test: verify the unprivileged process and an offline browser in a read-only container.
 # Usage: ./scripts/smoke-test-non-root.sh
 # Requires Docker to be running locally.
 set -e
@@ -57,6 +57,51 @@ if echo "$PID1" | grep -q "dumb-init"; then
 else
   echo "WARN: PID 1 is '$PID1' (expected dumb-init) — check entrypoint chain"
 fi
+
+echo ""
+echo "==> Verifying the browser with the installed Puppeteer driver..."
+docker run --rm --interactive --network none --read-only \
+  --tmpfs /tmp:rw,nosuid,nodev,size=256m \
+  --tmpfs /app/data:rw,nosuid,nodev,size=64m \
+  --shm-size=256m -e OPENWA_SMOKE_MINIMAL="${OPENWA_SMOKE_MINIMAL:-false}" "$IMAGE_TAG" node --input-type=module <<'JAVASCRIPT'
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import puppeteer from 'puppeteer';
+
+assert.notEqual(process.getuid(), 0);
+const browser = await puppeteer.launch({
+  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH,
+  headless: true,
+  args: ['--no-sandbox', '--disable-dev-shm-usage'],
+});
+try {
+  const page = await browser.newPage();
+  await page.setContent('<title>OpenWA browser smoke</title><main>ready</main>');
+  assert.equal(await page.title(), 'OpenWA browser smoke');
+  assert.equal(await page.$eval('main', (element) => element.textContent), 'ready');
+  if (process.env.OPENWA_SMOKE_MINIMAL === 'true') {
+    // Revalidate the sole remaining critical VEX condition against this exact artifact.
+    assert.equal(existsSync('/usr/bin/ffmpeg'), false, 'FFmpeg invalidates the minimal-runtime VEX');
+    for (const executable of [process.execPath, process.env.PUPPETEER_EXECUTABLE_PATH, 'sqlite3', 'gosu', 'dumb-init']) {
+      const resolved = spawnSync('sh', ['-c', 'command -v "$1"', 'openwa-linkage-check', executable], { encoding: 'utf8' });
+      assert.ifError(resolved.error);
+      assert.equal(resolved.status, 0, `Missing executable: ${executable}`);
+      const result = spawnSync('ldd', [resolved.stdout.trim()], { encoding: 'utf8' });
+      assert.ifError(result.error);
+      const linked = `${result.stdout}${result.stderr}`;
+      assert.ok(result.status === 0 || (result.status === 1 && /not a dynamic executable|statically linked/.test(linked)), `Cannot inspect ${executable}: ${linked}`);
+      assert.doesNotMatch(linked, /libxml2/, `${executable} loads libxml2`);
+    }
+    const maps = readFileSync(`/proc/${browser.process().pid}/maps`, 'utf8');
+    assert.doesNotMatch(maps, /libxml2/, 'The live browser loads libxml2');
+    console.log('PASS: minimal-runtime libxml2 VEX execution-path conditions remain true');
+  }
+  console.log(`PASS: ${await browser.version()} runs offline as an unprivileged user`);
+} finally {
+  await browser.close();
+}
+JAVASCRIPT
 
 cleanup
 echo ""

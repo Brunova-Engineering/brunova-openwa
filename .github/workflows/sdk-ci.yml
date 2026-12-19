@@ -55,7 +55,9 @@ jobs:
 
   python:
     name: Python SDK (${{ matrix.python }})
-    runs-on: ubuntu-latest
+    # setup-python has no Python 3.9 build for Ubuntu 26.04 (current ubuntu-latest).
+    # Keep exercising the supported SDK floor on a runner that provides it.
+    runs-on: ${{ matrix.python == '3.9' && 'ubuntu-22.04' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
